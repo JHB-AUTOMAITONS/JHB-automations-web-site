@@ -13,7 +13,7 @@ export default function Partners({
         <p className="mb-10 text-center text-xs font-semibold uppercase tracking-[0.25em] text-muted">
           {heading}
         </p>
-        <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-8 sm:gap-x-16">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-x-10 gap-y-8 sm:gap-x-14">
           {items.map((t, i) => (
             <Reveal
               key={t.name}
