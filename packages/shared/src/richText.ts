@@ -55,6 +55,9 @@ const ATTRS_BY_TAG: Record<string, Set<string>> = {
   th: new Set(["colspan", "rowspan", "scope"]),
   col: new Set(["span"]),
   colgroup: new Set(["span"]),
+  // Heading ids power in-article anchor links (e.g. a table of contents).
+  h2: new Set(["id"]),
+  h3: new Set(["id"]),
 };
 const GLOBAL_ATTRS = new Set(["style", "class", "title"]);
 
@@ -129,6 +132,12 @@ function filterAttrs(tag: string, attrsStr: string): string {
     if (name === "class") { const v = filterClass(raw); if (v) out.push(`class="${escAttr(v)}"`); continue; }
     if (name === "href") { const u = safeUrl(raw, "href"); if (u) out.push(`href="${escAttr(u)}"`); continue; }
     if (name === "src") { const u = safeUrl(raw, "src"); if (u) out.push(`src="${escAttr(u)}"`); continue; }
+    if (name === "id") {
+      // Only on headings (see ATTRS_BY_TAG) and only URL-fragment-safe values,
+      // so ids can never collide with scripts/styles or break out of the attribute.
+      if (allowedForTag?.has("id") && /^[A-Za-z][\w-]{0,79}$/.test(raw)) out.push(`id="${raw}"`);
+      continue;
+    }
     if (!GLOBAL_ATTRS.has(name) && !(allowedForTag && allowedForTag.has(name))) continue;
     out.push(raw !== "" ? `${name}="${escAttr(raw)}"` : name);
   }
