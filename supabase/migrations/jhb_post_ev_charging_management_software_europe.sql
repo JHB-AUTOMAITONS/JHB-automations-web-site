@@ -1,12 +1,13 @@
 -- Publishes the Europe-targeted blog "EV Charging Management Software in Europe:
 -- A Complete Guide for Businesses" at /blog/ev-charging-management-software-europe.
 -- Run once in the Supabase SQL editor of the JHB project. Idempotent (upsert on slug).
--- cover_image is intentionally NULL: upload ev-charging-management-software-europe.jpg
--- (16:9, alt "EV charging management software for European charging station operators.")
--- via the admin media library, then set it on the post.
--- FAQs are in the article body (faqs_enabled=false) so no FAQPage JSON-LD is emitted.
+-- cover_image points at /images/ev-charging-management-software-europe.jpg (shipped in
+-- apps/website/public, so deploy the site before/with this migration). Intended alt text:
+-- "EV charging management software for European charging station operators."
+-- The 6 accordion FAQs below are in addition to the FAQ section in the article body.
+-- Because the accordion is enabled, the site emits FAQPage JSON-LD for those 6.
 INSERT INTO public.jhb_posts
-  (slug, title, excerpt, content_html, category, tags, author, status,
+  (slug, title, excerpt, content_html, cover_image, category, tags, author, status,
    meta_title, meta_description, published_at, faqs, faqs_enabled)
 VALUES (
   'ev-charging-management-software-europe',
@@ -166,6 +167,7 @@ VALUES (
 <li><a href="https://jhbautomations.com/mobile-app-development-company/">Mobile app development company</a></li>
 </ul>
 $post$,
+  'https://jhbautomations.com/images/ev-charging-management-software-europe.jpg',
   'App Development',
   ARRAY['EV charging management software','CSMS','OCPP','OCPI','AFIR','EV charging Europe'],
   'JHB Automations',
@@ -173,11 +175,11 @@ $post$,
   'EV Charging Management Software in Europe | JHB Automations',
   'Discover EV Charging Management Software in Europe. Learn how CSMS, OCPP and OCPI integration help charging operators build scalable and interoperable EV networks.',
   now(),
-  '[]'::jsonb,
-  false
+  '[{"id": "07f908f1-d157-4c1e-96c7-57a3b989474f", "question": "What is the difference between a CPO and an eMSP?", "answer": "<p>A Charge Point Operator (CPO) owns or operates the chargers and the back-end that runs them. An eMobility Service Provider (eMSP) provides the driver-facing service, such as the app, card and billing. One company can be both. OCPI is the protocol that lets a CPO and an eMSP exchange data.</p>", "visible": true}, {"id": "60841f0f-ed5a-418d-9aad-dc0229f3babd", "question": "Which OCPP version should we choose?", "answer": "<p>OCPP 1.6 is still widely deployed and supported by many chargers. OCPP 2.0.1 is the newer version, with stronger security and device management features. The right choice depends mainly on what your chargers support, so confirm this with your hardware supplier before selecting a CSMS.</p>", "visible": true}, {"id": "bfbc1d1d-2432-4287-9074-27af10ea5b70", "question": "Does AFIR apply to private chargers?", "answer": "<p>AFIR''s operator rules on payment and pricing apply to publicly accessible recharging points. Chargers on private premises with restricted access are treated differently, and national rules may also apply. Check the definitions in the current regulation and its official Q&amp;A for your specific sites.</p>", "visible": true}, {"id": "e6b7374e-b99b-42e6-9261-473fbdc0b6f8", "question": "Should we buy ready-made EV charging software or build a custom CSMS?", "answer": "<p>A ready-made platform is usually faster to start with. A custom build suits operators with specific hardware, workflows, pricing rules or integrations that standard products do not cover. Many businesses start with an existing platform and extend it as requirements become clearer.</p>", "visible": true}, {"id": "f005555c-b9b7-442e-a6a1-2ad6cac0afec", "question": "What should we prepare before speaking to a CSMS provider?", "answer": "<p>Bring the charger makes and models you plan to use, the countries you will operate in, your expected number of sites, your payment and roaming requirements, and any systems you need to integrate with, such as billing or ERP. This lets a provider give you a realistic scope.</p>", "visible": true}, {"id": "22a9897f-6330-45ab-b9f3-8584bb5850c3", "question": "Does JHB Automations build custom EV charging software?", "answer": "<p>Yes. As described on our <a href=\"https://jhbautomations.com/products/ev-charging-management-system/\">EV Charging Management System page</a>, we build CSMS back-ends, OCPP charger integration, OCPI and roaming set-up, admin dashboards, API integrations and driver mobile apps. <a href=\"https://jhbautomations.com/contact/\">Contact us</a> to discuss your requirements.</p>", "visible": true}]'::jsonb,
+  true
 )
 ON CONFLICT (slug) DO UPDATE SET
   title=EXCLUDED.title, excerpt=EXCLUDED.excerpt, content_html=EXCLUDED.content_html,
   category=EXCLUDED.category, tags=EXCLUDED.tags, status=EXCLUDED.status,
   meta_title=EXCLUDED.meta_title, meta_description=EXCLUDED.meta_description,
-  faqs=EXCLUDED.faqs, faqs_enabled=EXCLUDED.faqs_enabled, updated_at=now();
+  cover_image=EXCLUDED.cover_image, faqs=EXCLUDED.faqs, faqs_enabled=EXCLUDED.faqs_enabled, updated_at=now();
