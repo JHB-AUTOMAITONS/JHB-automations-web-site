@@ -11,10 +11,18 @@ import { useEffect, useRef } from "react";
  * connections, and flowing data packets with trails. Multi-layer depth +
  * gentle scroll parallax. No pointer interaction.
  *
- * Performance: glows are pre-rendered sprites drawn via drawImage (GPU
- * compositing, no per-frame gradient allocation); node count + packets are
- * capped and scaled down on mobile; DPR clamped; the RAF loop pauses on a
- * hidden tab; prefers-reduced-motion draws a single static frame.
+ * Performance (this runs on every page, so it is deliberately cheap):
+ *  - glows are pre-rendered sprites drawn via drawImage (no gradient allocation);
+ *  - the big, slow-moving backdrop (gradient + fog + light waves) is baked into a
+ *    QUARTER-resolution offscreen canvas that is refreshed only every few frames
+ *    and blitted once per frame — this replaces ~6 full-screen additive blits;
+ *  - the many faint network links are batched into a handful of strokes instead
+ *    of one beginPath/stroke per link;
+ *  - frame rate is capped at ~30fps (motion is scaled so speed looks unchanged);
+ *  - DPR is clamped low (it is a soft decorative backdrop);
+ *  - it does NOT start until the page has loaded AND the visitor interacts (or a
+ *    6s fallback), so it never competes with hydration / first paint / LCP;
+ *  - the loop pauses on a hidden tab; prefers-reduced-motion draws one frame.
  */
 
 const BLUE = [37, 99, 235];
@@ -54,7 +62,7 @@ export default function AutomationBackground() {
 
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const isMobile = window.matchMedia("(max-width: 768px)").matches;
-    const dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1 : 1.25);
 
     const glowCyan = makeGlow(CYAN);
     const glowBlue = makeGlow(BLUE);
@@ -68,8 +76,16 @@ export default function AutomationBackground() {
     let nodes = [];
     let packets = [];
     let fogs = [];
-    let bgGrad = null;
     let raf = 0;
+    // Quarter-res offscreen backdrop (gradient + fog + waves), see header comment.
+    const AMB_SCALE = 0.25;
+    const AMB_EVERY = 4; // refresh the backdrop every N rendered frames
+    const STEP = 2; // we render at ~30fps, so advance motion 2x per frame
+    const amb = document.createElement("canvas");
+    const actx = amb.getContext("2d", { alpha: false });
+    let ambGrad = null;
+    const linkBuckets = [[], [], [], []];
+    const litLinks = [];
     let scrollY = window.scrollY || 0;
     let t = 0;
     let gridOffset = 0;
@@ -100,14 +116,19 @@ export default function AutomationBackground() {
       canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+      // Offscreen backdrop at 1/4 resolution; drawn in full-res coordinates via a
+      // scale transform so the fog/wave code below reads in normal pixel units.
+      amb.width = Math.max(1, Math.round(width * AMB_SCALE));
+      amb.height = Math.max(1, Math.round(height * AMB_SCALE));
+      actx.setTransform(amb.width / width, 0, 0, amb.height / height, 0, 0);
       // Deep-space vertical gradient backdrop (cached).
-      bgGrad = ctx.createLinearGradient(0, 0, 0, height);
-      bgGrad.addColorStop(0, "#050816");
-      bgGrad.addColorStop(0.5, "#0B1120");
-      bgGrad.addColorStop(1, "#050816");
+      ambGrad = actx.createLinearGradient(0, 0, 0, height);
+      ambGrad.addColorStop(0, "#050816");
+      ambGrad.addColorStop(0.5, "#0B1120");
+      ambGrad.addColorStop(1, "#050816");
 
       const target = Math.floor((width * height) / (isMobile ? 34000 : 20000));
-      const count = Math.max(16, Math.min(target, isMobile ? 32 : 72));
+      const count = Math.max(16, Math.min(target, isMobile ? 28 : 60));
       nodes = Array.from({ length: count }, (_, i) => {
         const depth = 0.35 + Math.random() * 0.65;
         const hub = i % 10 === 0;
@@ -126,7 +147,7 @@ export default function AutomationBackground() {
         };
       });
 
-      const pc = Math.max(8, Math.min(Math.floor(count / 2), isMobile ? 14 : 28));
+      const pc = Math.max(8, Math.min(Math.floor(count / 2), isMobile ? 12 : 24));
       packets = Array.from({ length: pc }, () => {
         const from = Math.floor(Math.random() * nodes.length);
         return { from, to: nearest(from), t: Math.random(), speed: 0.004 + Math.random() * 0.007, px: 0, py: 0 };
@@ -148,35 +169,47 @@ export default function AutomationBackground() {
 
     const linkKey = (a, b) => (a < b ? a * 100000 + b : b * 100000 + a);
 
-    const render = () => {
-      t += 1;
-      gridOffset += 0.15;
-      const par = Math.min(scrollY * 0.04, 50);
+    // Refreshes the quarter-res backdrop: gradient + drifting fog + light waves.
+    const renderAmbient = (par) => {
+      actx.globalCompositeOperation = "source-over";
+      actx.globalAlpha = 1;
+      actx.fillStyle = ambGrad;
+      actx.fillRect(0, 0, width, height);
 
-      // Backdrop
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, width, height);
-
-      // Digital fog + ambient light waves (drawn with screen blend for glow)
-      ctx.globalCompositeOperation = "lighter";
+      actx.globalCompositeOperation = "lighter";
       for (const f of fogs) {
-        f.x += f.vx;
-        f.y += f.vy;
+        // advance by AMB_EVERY rendered frames' worth of drift (we only run here
+        // once per AMB_EVERY frames) so the speed matches the per-frame original.
+        f.x += f.vx * STEP * AMB_EVERY;
+        f.y += f.vy * STEP * AMB_EVERY;
         if (f.x < -f.r) f.x = width + f.r;
         else if (f.x > width + f.r) f.x = -f.r;
         if (f.y < -f.r) f.y = height + f.r;
         else if (f.y > height + f.r) f.y = -f.r;
         const breathe = 0.85 + 0.15 * Math.sin(t * 0.004 + f.x);
-        ctx.globalAlpha = f.a * breathe;
-        ctx.drawImage(f.sprite, f.x - f.r, f.y - f.r - par * 0.3, f.r * 2, f.r * 2);
+        actx.globalAlpha = f.a * breathe;
+        actx.drawImage(f.sprite, f.x - f.r, f.y - f.r - par * 0.3, f.r * 2, f.r * 2);
       }
       // two slow ambient light waves
       const w1r = Math.max(width, height) * 0.5;
-      ctx.globalAlpha = 0.05;
-      ctx.drawImage(glowBlue, width * (0.3 + 0.12 * Math.sin(t * 0.0016)) - w1r, height * 0.2 - w1r, w1r * 2, w1r * 2);
-      ctx.drawImage(glowViolet, width * (0.7 + 0.12 * Math.cos(t * 0.0013)) - w1r, height * 0.8 - w1r, w1r * 2, w1r * 2);
-      ctx.globalAlpha = 1;
+      actx.globalAlpha = 0.05;
+      actx.drawImage(glowBlue, width * (0.3 + 0.12 * Math.sin(t * 0.0016)) - w1r, height * 0.2 - w1r, w1r * 2, w1r * 2);
+      actx.drawImage(glowViolet, width * (0.7 + 0.12 * Math.cos(t * 0.0013)) - w1r, height * 0.8 - w1r, w1r * 2, w1r * 2);
+      actx.globalAlpha = 1;
+      actx.globalCompositeOperation = "source-over";
+    };
+
+    let frame = 0;
+    const render = () => {
+      t += STEP;
+      gridOffset += 0.15 * STEP;
+      const par = Math.min(scrollY * 0.04, 50);
+
+      // Backdrop (cheap: one blit of the cached quarter-res layer)
+      if (frame++ % AMB_EVERY === 0) renderAmbient(par);
       ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = 1;
+      ctx.drawImage(amb, 0, 0, width, height);
 
       // Intelligence grid
       const gap = 64;
@@ -196,8 +229,8 @@ export default function AutomationBackground() {
 
       // Move nodes
       for (const n of nodes) {
-        n.x += n.vx;
-        n.y += n.vy;
+        n.x += n.vx * STEP;
+        n.y += n.vy * STEP;
         if (n.x < -20) n.x = width + 20;
         else if (n.x > width + 20) n.x = -20;
         if (n.y < -20) n.y = height + 20;
@@ -208,8 +241,10 @@ export default function AutomationBackground() {
       const active = new Set();
       for (const p of packets) active.add(linkKey(p.from, p.to));
 
-      // Connection pathways
-      ctx.lineWidth = 0.9;
+      // Connection pathways. Faint links are bucketed by alpha and drawn as a few
+      // batched strokes; only the (few) packet-carrying links are stroked alone.
+      for (const b of linkBuckets) b.length = 0;
+      litLinks.length = 0;
       for (let i = 0; i < nodes.length; i++) {
         const a = nodes[i];
         const ay = a.y - par * a.depth;
@@ -223,14 +258,31 @@ export default function AutomationBackground() {
             const lit = active.has(linkKey(i, j));
             const alpha = closeness * (lit ? 0.6 : 0.22);
             if (alpha < 0.015) continue;
-            ctx.strokeStyle = lit ? rgba(CYAN, alpha) : rgba([70, 110, 200], alpha);
-            ctx.lineWidth = lit ? 1.4 : 0.9;
-            ctx.beginPath();
-            ctx.moveTo(a.x, ay);
-            ctx.lineTo(b.x, b.y - par * b.depth);
-            ctx.stroke();
+            const by = b.y - par * b.depth;
+            if (lit) litLinks.push(a.x, ay, b.x, by, alpha);
+            else linkBuckets[Math.min(3, (alpha / 0.0575) | 0)].push(a.x, ay, b.x, by);
           }
         }
+      }
+      ctx.lineWidth = 0.9;
+      for (let k = 0; k < 4; k++) {
+        const arr = linkBuckets[k];
+        if (!arr.length) continue;
+        ctx.strokeStyle = rgba([70, 110, 200], (k + 0.5) * 0.0575);
+        ctx.beginPath();
+        for (let q = 0; q < arr.length; q += 4) {
+          ctx.moveTo(arr[q], arr[q + 1]);
+          ctx.lineTo(arr[q + 2], arr[q + 3]);
+        }
+        ctx.stroke();
+      }
+      ctx.lineWidth = 1.4;
+      for (let q = 0; q < litLinks.length; q += 5) {
+        ctx.strokeStyle = rgba(CYAN, litLinks[q + 4]);
+        ctx.beginPath();
+        ctx.moveTo(litLinks[q], litLinks[q + 1]);
+        ctx.lineTo(litLinks[q + 2], litLinks[q + 3]);
+        ctx.stroke();
       }
 
       // Nodes, hubs, glows, energy rings
@@ -274,7 +326,7 @@ export default function AutomationBackground() {
       // Flowing data packets (glow head + trail)
       ctx.globalCompositeOperation = "lighter";
       for (const p of packets) {
-        p.t += p.speed;
+        p.t += p.speed * STEP;
         if (p.t >= 1) {
           p.t = 0;
           p.from = p.to;
@@ -310,10 +362,23 @@ export default function AutomationBackground() {
         ctx.fill();
       }
 
-      raf = requestAnimationFrame(render);
     };
 
-    const onResize = () => build();
+    // ~30fps loop. rAF still ticks at the display rate, but we only draw every
+    // other tick, halving the per-second cost with the same on-screen speed.
+    let last = 0;
+    const loop = (now) => {
+      raf = requestAnimationFrame(loop);
+      if (now - last < 30) return;
+      last = now;
+      render();
+    };
+
+    const onResize = () => {
+      build();
+      frame = 0; // force a fresh backdrop immediately (resizing clears the offscreen canvas)
+      if (reduce) render(); // no loop in reduced-motion: repaint the single static frame
+    };
     const onScroll = () => {
       scrollY = window.scrollY || 0;
     };
@@ -323,40 +388,56 @@ export default function AutomationBackground() {
         cancelAnimationFrame(raf);
         raf = 0;
       } else if (!raf && !reduce) {
-        raf = requestAnimationFrame(render);
+        raf = requestAnimationFrame(loop);
       }
     };
 
-    // Defer the (heavy) canvas build + RAF loop until the browser is idle, so it
-    // never competes with hydration or the LCP paint. visibilitychange is wired
-    // up immediately but no-ops until start() has run.
+    // Don't start until the page has LOADED and the visitor interacts (or a 6s
+    // fallback). The page already shows the identical deep-space base colour
+    // (body background), so the animation fading in later is imperceptible — but it
+    // can no longer compete with hydration, the hero paint (LCP) or input delay.
+    // visibilitychange is wired immediately but no-ops until start() has run.
     let started = false;
     const start = () => {
       if (started) return;
       started = true;
+      detach();
       build();
       window.addEventListener("resize", onResize);
       window.addEventListener("scroll", onScroll, { passive: true });
       if (reduce) {
         render();
-        cancelAnimationFrame(raf);
-        raf = 0;
       } else {
-        raf = requestAnimationFrame(render);
+        render(); // paint the first frame synchronously, then loop
+        raf = requestAnimationFrame(loop);
       }
+      canvas.style.opacity = "1"; // fade in over the identical CSS base colour
+    };
+
+    const TRIGGERS = ["pointerdown", "pointermove", "keydown", "touchstart", "wheel", "scroll"];
+    let fallback = 0;
+    const detach = () => {
+      TRIGGERS.forEach((e) => window.removeEventListener(e, arm));
+      window.removeEventListener("load", onLoad);
+      clearTimeout(fallback);
+    };
+    // Interactions only count once the page has finished loading.
+    let loaded = document.readyState === "complete";
+    const arm = () => {
+      if (loaded) start();
+    };
+    const onLoad = () => {
+      loaded = true;
     };
 
     document.addEventListener("visibilitychange", onVisibility);
-
-    const ric = window.requestIdleCallback;
-    const idleId =
-      typeof ric === "function" ? ric(start, { timeout: 2000 }) : window.setTimeout(start, 1200);
+    TRIGGERS.forEach((e) => window.addEventListener(e, arm, { passive: true }));
+    if (!loaded) window.addEventListener("load", onLoad, { once: true });
+    fallback = window.setTimeout(start, 6000);
 
     return () => {
       cancelAnimationFrame(raf);
-      const cic = window.cancelIdleCallback;
-      if (typeof ric === "function" && typeof cic === "function") cic(idleId);
-      else clearTimeout(idleId);
+      detach();
       window.removeEventListener("resize", onResize);
       window.removeEventListener("scroll", onScroll);
       document.removeEventListener("visibilitychange", onVisibility);
@@ -367,7 +448,7 @@ export default function AutomationBackground() {
     <canvas
       ref={ref}
       className="pointer-events-none fixed inset-0 -z-10 h-full w-full"
-      style={{ transform: "translateZ(0)", willChange: "transform" }}
+      style={{ transform: "translateZ(0)", willChange: "transform", opacity: 0, transition: "opacity 1.2s ease" }}
       aria-hidden="true"
     />
   );

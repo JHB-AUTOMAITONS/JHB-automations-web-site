@@ -460,6 +460,30 @@ label[for] {
   .client-logos-row[data-row="2"] { animation-duration: 60s !important; }
 }
 
+/* Hero entrance — pure CSS on purpose. These run from the very first frame with
+   no JavaScript, so the hero text is painted immediately instead of waiting for
+   the JS bundle to download + hydrate (the old framer-motion `initial` made the
+   <h1> start invisible, delaying mobile LCP by seconds).
+   - .hero-slide: transform-only (heading + intro never start invisible → LCP safe)
+   - .hero-rise / .hero-pop: fade + rise/scale for non-LCP supporting elements. */
+@keyframes hero-slide {
+  from { transform: translate3d(0, 18px, 0); }
+  to { transform: none; }
+}
+@keyframes hero-rise {
+  from { opacity: 0; transform: translate3d(0, 20px, 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes hero-pop {
+  from { opacity: 0; transform: scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+.hero-slide { animation: hero-slide 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.hero-rise { animation: hero-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.hero-pop { animation: hero-pop 0.8s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.hero-d1 { animation-delay: 0.12s; }
+.hero-d2 { animation-delay: 0.24s; }
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation-duration: 0.001ms !important;

@@ -239,3 +239,36 @@ export function stripToPlainText(input: string | null | undefined): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+// ---------------------------------------------------------------------------
+// Server-side deep clean for fetched content.
+//
+// Rich fields pasted from Microsoft Word / Outlook / Docs carry huge hidden blobs
+// (<!--[if gte mso 9]><xml>…, <style>MsoNormalTable…, <o:p>) — ~35KB EACH. The
+// renderers already strip them for display, but when the raw string is handed to
+// a CLIENT component it is still serialised into the page payload (we measured a
+// service page whose HTML was 1.2MB, of which ~875KB was this junk, and a home
+// page that ran the sanitizer regexes over 175KB in the visitor's browser).
+// Call deepCleanRichText() on data right after it is fetched, on the server, so
+// the junk never crosses the server→client boundary. It only touches strings that
+// actually contain Office markers, so ordinary content is returned unchanged.
+// ---------------------------------------------------------------------------
+const OFFICE_JUNK =
+  /<!--\s*\[if\b|<!\[if\b|<\/?[owvx]:[a-z]|\bclass\s*=\s*["']?Mso|\bmso-[a-z-]+\s*:|<!--\s*(?:Start|End)Fragment|<\?xml/i;
+
+export function deepCleanRichText<T>(value: T): T {
+  if (typeof value === "string") {
+    return (OFFICE_JUNK.test(value) ? sanitizeRichText(value) : value) as unknown as T;
+  }
+  if (Array.isArray(value)) {
+    return value.map((v) => deepCleanRichText(v)) as unknown as T;
+  }
+  if (value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = deepCleanRichText(v);
+    }
+    return out as T;
+  }
+  return value;
+}

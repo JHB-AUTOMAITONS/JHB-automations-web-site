@@ -1,5 +1,6 @@
 import { createClient } from "./supabase/server";
 import type { ServiceFaq } from "./faqs";
+import { deepCleanRichText } from "./richText";
 
 export async function getServiceFaqs(serviceKey: string): Promise<ServiceFaq[]> {
   try {
@@ -9,7 +10,7 @@ export async function getServiceFaqs(serviceKey: string): Promise<ServiceFaq[]> 
       .select("id, service_key, question, answer, sort_order")
       .eq("service_key", serviceKey)
       .order("sort_order", { ascending: true });
-    return (data as ServiceFaq[]) ?? [];
+    return deepCleanRichText((data as ServiceFaq[]) ?? []);
   } catch {
     return [];
   }

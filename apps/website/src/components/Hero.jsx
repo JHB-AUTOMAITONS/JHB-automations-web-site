@@ -81,49 +81,40 @@ export default function Hero({
       <div className={`container-x grid items-center gap-10 ${a === "left" ? "lg:grid-cols-[1.05fr_0.95fr]" : `max-w-3xl ${ALIGN_BLOCK[a]}`}`}>
         {/* Left copy */}
         <div className={`min-w-0 ${ALIGN_TEXT[a]}`}>
-          <motion.span
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6 }}
-            className="eyebrow"
-          >
+          {/* Entrance animations in this hero are pure CSS (.hero-rise / .hero-pop in
+              globals.css), NOT framer-motion `initial={{opacity:0}}`. The motion
+              version server-rendered the heading invisible and only revealed it after
+              the JS bundle downloaded + hydrated, which made the <h1> the slowest-
+              painting element on the page (mobile LCP ~6s). CSS animations run from
+              the first frame with no JS, so the text paints immediately. */}
+          <span className="eyebrow hero-rise">
             <span className="relative flex h-2 w-2">
               <span className="absolute inline-flex h-full w-full animate-pulse-ring rounded-full bg-accent" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
             </span>
             {content.badge}
-          </motion.span>
+          </span>
 
-          <motion.h1
-            initial={{ opacity: 0, y: 28 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, delay: 0.1 }}
+          <h1
             // Embedded per-word aligns are neutralised ([&_div]:inline); alignment
             // comes from the section (copy column ALIGN_TEXT[a]) OR, when centred/
             // right-aligned via the rich-text toolbar, from titleTA lifted here.
-            className={`mt-6 max-w-full break-words font-display text-[1.95rem] font-bold leading-[1.1] tracking-tight sm:text-5xl sm:leading-[1.05] lg:text-6xl [&_*]:m-0 [&_p]:inline [&_div]:inline ${titleTA ? ALIGN_TEXT[titleTA] : ""}`}
+            className={`hero-slide mt-6 max-w-full break-words font-display text-[1.95rem] font-bold leading-[1.1] tracking-tight sm:text-5xl sm:leading-[1.05] lg:text-6xl [&_*]:m-0 [&_p]:inline [&_div]:inline ${titleTA ? ALIGN_TEXT[titleTA] : ""}`}
             // Mirror any authored font-size onto the <h1> (see richHeadingFontSize)
-            // so wrapped lines sit tight; framer-motion merges its animated
-            // opacity/transform on top, and fontSize is left untouched by it.
+            // so wrapped lines sit tight.
             style={titleFontSize ? { fontSize: titleFontSize } : undefined}
             // Unwrap any <hN> in the title so this <h1> is the ONLY heading (the
             // rich field can carry its own <h1> → nested/duplicate H1 otherwise).
             dangerouslySetInnerHTML={{ __html: stripHeadingTags(sanitizeRichText(content.title)) }}
           />
 
-          <motion.div
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, delay: 0.2 }}
-            className={`prose-jhb mt-6 max-w-full break-words text-base leading-relaxed text-muted sm:max-w-xl sm:text-lg [&_a]:break-words [&_a]:font-medium [&_a]:text-primary [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 ${ALIGN_BLOCK[a]}`}
+          <div
+            className={`hero-slide prose-jhb mt-6 max-w-full break-words text-base leading-relaxed text-muted sm:max-w-xl sm:text-lg [&_a]:break-words [&_a]:font-medium [&_a]:text-primary [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 ${ALIGN_BLOCK[a]}`}
             dangerouslySetInnerHTML={{ __html: sanitizeRichText(content.subtitle) }}
           />
 
-          <motion.div
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, delay: 0.3 }}
-            className={`mt-8 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center ${ALIGN_JUSTIFY[a]}`}
+          <div
+            className={`hero-rise hero-d1 mt-8 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center ${ALIGN_JUSTIFY[a]}`}
           >
             <SmartLink
               href={content.ctaPrimaryHref}
@@ -141,13 +132,10 @@ export default function Hero({
               </span>
               {content.ctaSecondaryLabel}
             </SmartLink>
-          </motion.div>
+          </div>
 
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.8, delay: 0.5 }}
-            className={`mt-10 max-w-md ${ALIGN_BLOCK[a]}`}
+          <div
+            className={`hero-rise hero-d2 mt-10 max-w-md ${ALIGN_BLOCK[a]}`}
           >
             {marqueeLabel && (
               <p className="mb-3 text-xs uppercase tracking-[0.2em] text-muted/70">
@@ -166,19 +154,16 @@ export default function Hero({
                 ))}
               </div>
             </div>
-          </motion.div>
+          </div>
         </div>
 
         {/* Right: 3D holographic dashboard */}
-        <motion.div
+        <div
           ref={ref}
           onMouseMove={onMove}
           onMouseLeave={onLeave}
           style={{ perspective: 1200 }}
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.9, delay: 0.25 }}
-          className="relative mx-auto w-full min-w-0 max-w-lg"
+          className="hero-pop hero-d1 relative mx-auto w-full min-w-0 max-w-lg"
         >
           {heroImage ? (
             <motion.div
@@ -262,7 +247,7 @@ export default function Hero({
             <p className="text-[11px] text-muted">AI Replies</p>
             <p className="font-display text-xl font-bold text-primary">24/7</p>
           </motion.div>
-        </motion.div>
+        </div>
       </div>
 
       <a

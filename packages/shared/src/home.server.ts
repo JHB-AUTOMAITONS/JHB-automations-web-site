@@ -1,5 +1,6 @@
 import { createClient } from "./supabase/server";
 import { mergeHome, type HomeContent } from "./home";
+import { deepCleanRichText } from "./richText";
 
 async function fetchHome(key: "draft" | "published"): Promise<Partial<HomeContent> | null> {
   try {
@@ -16,7 +17,8 @@ async function fetchHome(key: "draft" | "published"): Promise<Partial<HomeConten
 }
 
 export async function getPublishedHome(): Promise<HomeContent> {
-  return mergeHome(await fetchHome("published"));
+  // Public read: strip Word/Docs paste junk server-side (see deepCleanRichText).
+  return deepCleanRichText(mergeHome(await fetchHome("published")));
 }
 
 export async function getDraftHome(): Promise<HomeContent> {

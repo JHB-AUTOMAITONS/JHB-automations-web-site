@@ -1,4 +1,5 @@
 import { createClient } from "./supabase/server";
+import { deepCleanRichText } from "./richText";
 import { serviceDetails } from "./data";
 import type { PageContainer } from "./containers";
 import {
@@ -166,7 +167,8 @@ export async function getPublishedServiceContent(
       .select("status, hero_heading, hero_highlight, hero_tail, hero_description, hero_link, features, whats_included, faq, why_choose, cta, image_url, image_alt, image_title, containers, chrome")
       .eq("key", key)
       .maybeSingle();
-    return (data as PublishedServiceContent) ?? null;
+    // Strip Word/Docs paste junk server-side so it never enters the page payload.
+    return deepCleanRichText((data as PublishedServiceContent) ?? null);
   } catch (e) {
     console.error(`[service-page] fetch FAILED key="${key}"`, e);
     return null;

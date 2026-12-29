@@ -24,9 +24,16 @@ export default function Partners({
             >
               {t.logo ? (
                 // eslint-disable-next-line @next/next/no-img-element
+                // loading="lazy": without it React 19 emits a <link rel="preload"> for
+                // every logo in the <head>, which competes with the hero image (the
+                // LCP element) for bandwidth. width/height reserve the 40px box.
                 <img
                   src={t.logo}
                   alt={t.name}
+                  width={40}
+                  height={40}
+                  loading="lazy"
+                  decoding="async"
                   className="h-10 w-10 rounded-xl object-contain shadow-soft transition-transform duration-300 group-hover:-translate-y-1 group-hover:scale-110"
                 />
               ) : (
