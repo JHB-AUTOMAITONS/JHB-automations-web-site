@@ -14,7 +14,7 @@ export const PARTNERS_DEFAULT: PartnersDoc = {
     { name: "Google", color: "#4285F4" },
     { name: "WordPress", color: "#21759B" },
     { name: "ChatGPT", color: "#10A37F" },
-    { name: "Netflix", color: "#E50914", logo: "/partners/netflix.svg" },
+    { name: "Netlify", color: "#00AD9F", logo: "/partners/netlify.svg" },
     { name: "Git", color: "#F05032", logo: "/partners/git.svg" },
     { name: "Ubersuggest", color: "#FF6B00", logo: "/partners/ubersuggest.svg" },
     { name: "Claude", color: "#D97757", logo: "/partners/claude.svg" },
