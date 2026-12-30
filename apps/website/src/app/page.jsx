@@ -24,17 +24,19 @@ import { getActiveHomeFaqs } from "@jhb/shared/home-faqs-server";
 import { getActiveClientLogos, getClientLogoNameMap } from "@jhb/shared/client-logos-server";
 import { getPartners } from "@jhb/shared/partners-server";
 import { sanitizeRichText } from "@jhb/shared/rich-text";
+import { applyHomeCopy, applyFaqCopy, applyMetaCopy } from "@/lib/homeCopy";
 
 export async function generateMetadata() {
-  return buildMetadata("/", {
+  const meta = await buildMetadata("/", {
     title: "JHB Automations — Best Digital Marketing in Salem",
     description:
       "Grow your business online with AI automation, web development and data-driven digital marketing.",
   });
+  return applyMetaCopy(meta);
 }
 
 export default async function Home() {
-  const [home, stats, settings, services, testimonialItems, altMap, homeFaqs, clientLogos, clientLogoNameMap, partners, seo] =
+  const [savedHome, stats, settings, services, testimonialItems, altMap, savedFaqs, clientLogos, clientLogoNameMap, partners, seo] =
     await Promise.all([
       getPublishedHome(),
       getStats(),
@@ -48,6 +50,8 @@ export default async function Home() {
       getPartners(),
       getSeo("/"),
     ]);
+  const home = applyHomeCopy(savedHome);
+  const homeFaqs = applyFaqCopy(savedFaqs);
 
   // Map the editable hero block onto the Hero component's props
   const heroContent = {
@@ -101,7 +105,7 @@ export default async function Home() {
       <Hero
         content={heroContent}
         heroImage={home.hero.image}
-        heroImageAlt={altFor(home.hero.image, altMap, "JHB Automations")}
+        heroImageAlt="Digital marketing company in Salem, JHB Automations"
         heroImageTitle={home.hero.imageTitle || undefined}
         marquee={partners.items.map((p) => p.name)}
         marqueeLabel={home.hero.marqueeLabel}
@@ -110,7 +114,7 @@ export default async function Home() {
       <PageContainers containers={home.containers} zone="after-hero" />
       {partners.enabled && <Partners heading={partners.heading} items={partners.items} />}
       <PageContainers containers={home.containers} zone="after-partners" />
-      <AboutSection about={home.about} imageAlt={altFor(home.about.image, altMap, home.about.title)} />
+      <AboutSection about={home.about} imageAlt="JHB Automations IT company in Salem team" />
       <PageContainers containers={home.containers} zone="after-about" />
       {home.servicesSection.enabled !== false && (
         <Services
